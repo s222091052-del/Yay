@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>平板雙人互毆大賽！</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+            margin: 0;
+            padding: 0;
+        }
+
+        body, html {
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            font-family: 'Arial', sans-serif;
+            background-color: #222;
+        }
+
+        /* 遊戲主容器，分為左右兩邊 */
+        .game-container {
+            display: flex;
+            width: 100%;
+            height: 100%;
+        }
+
+        .player-side {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            align-items: center;
+            padding: 30px;
+            position: relative;
+            transition: background-color 0.1s ease;
+        }
+
+        /* 藍方（玩家 1） */
+        #p1-side {
+            background-color: #1a2a3a;
+            border-right: 4px solid #fff;
+        }
+
+        /* 紅方（玩家 2） */
+        #p2-side {
+            background-color: #3a1a1a;
+        }
+
+        /* 資訊欄（血條與名字） */
+        .info-panel {
+            width: 100%;
+            text-align: center;
+            color: white;
+        }
+
+        .player-name {
+            font-size: 2rem;
+            margin-bottom: 10px;
+            font-weight: bold;
+        }
+
+        .hp-bar-container {
+            width: 100%;
+            height: 30px;
+            background-color: #444;
+            border-radius: 15px;
+            overflow: hidden;
+            border: 2px solid #fff;
+        }
+
+        .hp-bar {
+            width: 100%;
+            height: 100%;
+            background-color: #4caf50;
+            transition: width 0.1s ease;
+        }
+
+        /* 角色狀態顯示區 */
+        .character-zone {
+            font-size: 5rem;
+            height: 150px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            transition: transform 0.1s ease;
+        }
+
+        /* 按鈕區：放大適合平板點擊 */
+        .button-zone {
+            width: 100%;
+            display: flex;
+            gap: 20px;
+        }
+
+        .btn {
+            flex: 1;
+            height: 120px;
+            font-size: 1.8rem;
+            font-weight: bold;
+            border: none;
+            border-radius: 20px;
+            color: white;
+            box-shadow: 0 8px #666;
+            transition: all 0.05s ease;
+        }
+
+        .btn:active {
+            box-shadow: 0 2px #666;
+            transform: translateY(6px);
+        }
+
+        .btn-attack {
+            background-color: #e74c3c;
+        }
+        .btn-attack:active { background-color: #c0392b; }
+
+        .btn-defend {
+            background-color: #3498db;
+        }
+        .btn-defend:active { background-color: #2980b9; }
+
+        /* 受傷與防禦的特效反饋 */
+        .hit {
+            background-color: #ff0000 !important;
+        }
+        .defending-status {
+            border: 5px solid #00ffff;
+            border-radius: 50%;
+            padding: 10px;
+            background-color: rgba(0, 255, 255, 0.2);
+        }
+
+        /* 結束結算畫面 */
+        #overlay {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0,0,0,0.9);
+            color: white;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 10;
+        }
+
+        #overlay h1 {
+            font-size: 4rem;
+            margin-bottom: 20px;
+        }
+
+        #restart-btn {
+            padding: 20px 40px;
+            font-size: 2rem;
+            background-color: #2ecc71;
+            color: white;
+            border: none;
+            border-radius: 10px;
+            cursor: pointer;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="game-container">
+        <div class="player-side" id="p1-side">
+            <div class="info-panel">
+                <div class="player-name">藍方戰士 (P1)</div>
+                <div class="hp-bar-container">
+                    <div class="hp-bar" id="p1-hp"></div>
+                </div>
+            </div>
+            
+            <div class="character-zone" id="p1-char">🤠</div>
+
+            <div class="button-zone">
+                <button class="btn btn-attack" id="p1-atk-btn">攻擊</button>
+                <button class="btn btn-defend" id="p1-def-btn">防禦</button>
+            </div>
+        </div>
+
+        <div class="player-side" id="p2-side">
+            <div class="info-panel">
+                <div class="player-name">紅方戰士 (P2)</div>
+                <div class="hp-bar-container">
+                    <div class="hp-bar" id="p2-hp"></div>
+                </div>
+            </div>
+
+            <div class="character-zone" id="p2-char">🤖</div>
+
+            <div class="button-zone">
+                <button class="btn btn-defend" id="p2-def-btn">防禦</button>
+                <button class="btn btn-attack" id="p2-atk-btn">攻擊</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="overlay">
+        <h1 id="winner-text">某某人贏了！</h1>
+        <button id="restart-btn" onclick="resetGame()">再打一局</button>
+    </div>
+
+    <script>
+        // 遊戲狀態變數
+        let p1 = { hp: 100, isDefending: false, charEl: document.getElementById('p1-char'), hpEl: document.getElementById('p1-hp'), sideEl: document.getElementById('p1-side') };
+        let p2 = { hp: 100, isDefending: false, charEl: document.getElementById('p2-char'), hpEl: document.getElementById('p2-hp'), sideEl: document.getElementById('p2-side') };
+        let gameActive = true;
+
+        // 綁定觸控/點擊事件 (使用 touchstart 讓平板反應更快)
+        const initBtn = (id, callback) => {
+            const btn = document.getElementById(id);
+            btn.addEventListener('touchstart', (e) => { e.preventDefault(); callback(); });
+            btn.addEventListener('mousedown', (e) => { callback(); });
+        };
+
+        // P1 的動作
+        initBtn('p1-atk-btn', () => attack(p1, p2));
+        initBtn('p1-def-btn', () => startDefend(p1));
+        
+        // P2 的動作
+        initBtn('p2-atk-btn', () => attack(p2, p1));
+        initBtn('p2-def-btn', () => startDefend(p2));
+
+        // 結束防禦的事件（手指離開按鈕就取消防禦）
+        const cancelDefend = (player) => {
+            player.isDefending = false;
+            player.charEl.classList.remove('defending-status');
+        };
+        
+        ['touchend', 'mouseup'].forEach(evt => {
+            document.getElementById('p1-def-btn').addEventListener(evt, () => cancelDefend(p1));
+            document.getElementById('p2-def-btn').addEventListener(evt, () => cancelDefend(p2));
+        });
+
+        // 攻擊邏輯
+        function attack(attacker, defender) {
+            if (!gameActive) return;
+
+            // 攻擊動畫效果
+            attacker.charEl.style.transform = attacker === p1 ? 'translateX(50px) scale(1.2)' : 'translateX(-50px) scale(1.2)';
+            setTimeout(() => { attacker.charEl.style.transform = 'none'; }, 100);
+
+            if (defender.isDefending) {
+                // 被防禦了，只扣少許血量或不扣血
+                defender.hp -= 2; 
+                defender.sideEl.style.backgroundColor = '#2c3e50'; // 閃爍藍光表示成功防禦
+                setTimeout(() => { defender.sideEl.style.backgroundColor = defender === p1 ? '#1a2a3a' : '#3a1a1a'; }, 100);
+            } else {
+                // 成功擊中
+                defender.hp -= 10;
+                defender.sideEl.classList.add('hit'); // 閃爍紅光
+                defender.charEl.style.transform = 'shake 0.1s';
+                setTimeout(() => { 
+                    defender.sideEl.classList.remove('hit'); 
+                }, 100);
+            }
+
+            // 確保血量不低於 0
+            defender.hp = Math.max(0, defender.hp);
+            updateUI();
+            checkGameOver();
+        }
+
+        // 開始防禦邏輯
+        function startDefend(player) {
+            if (!gameActive) return;
+            player.isDefending = true;
+            player.charEl.classList.add('defending-status');
+        }
+
+        // 更新血條
+        function updateUI() {
+            p1.hpEl.style.width = p1.hp + '%';
+            p2.hpEl.style.width = p2.hp + '%';
+
+            // 根據血量改變顏色
+            [p1, p2].forEach(p => {
+                if(p.hp < 30) p.hpEl.style.backgroundColor = '#f1c40f';
+                if(p.hp < 15) p.hpEl.style.backgroundColor = '#e74c3c';
+            });
+        }
+
+        // 檢查勝負
+        function checkGameOver() {
+            if (p1.hp <= 0 || p2.hp <= 0) {
+                gameActive = false;
+                const overlay = document.getElementById('overlay');
+                const winnerText = document.getElementById('winner-text');
+                
+                if (p1.hp === 0 && p2.hp === 0) {
+                    winnerText.innerText = "同時倒下！平手！";
+                } else if (p1.hp <= 0) {
+                    winnerText.innerText = "紅方戰士 (P2) 獲勝！";
+                } else {
+                    winnerText.innerText = "藍方戰士 (P1) 獲勝！";
+                }
+                
+                overlay.style.display = 'flex';
+            }
+        }
+
+        // 重置遊戲
+        function resetGame() {
+            p1.hp = 100;
+            p2.hp = 100;
+            p1.isDefending = false;
+            p2.isDefending = false;
+            p1.hpEl.style.backgroundColor = '#4caf50';
+            p2.hpEl.style.backgroundColor = '#4caf50';
+            document.getElementById('overlay').style.display = 'none';
+            gameActive = true;
+            updateUI();
+        }
+
+        // 初始化
+        updateUI();
+    </script>
+</body>
+</html>
